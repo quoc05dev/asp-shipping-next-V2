@@ -32,12 +32,13 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 ## Database and deployment
 
 Production runs as `Nginx (host) -> Next.js (Docker) -> PostgreSQL (Docker)`.
-The Compose stack binds the web container to `127.0.0.1:3100`; host Nginx owns `80/443`.
+The Compose stack binds the web container to `127.0.0.1:${WEB_PORT:-3100}`; host Nginx owns `80/443`.
+If `3100` is already used on the host, set `WEB_PORT` in `.env` and use the same port in the Nginx `proxy_pass` below.
 
 ```bash
 cp .env.example .env
 # Set POSTGRES_PASSWORD, DATABASE_URL, BETTER_AUTH_SECRET, BETTER_AUTH_URL,
-# ADMIN_EMAIL and ADMIN_PASSWORD.
+# ADMIN_EMAIL and ADMIN_PASSWORD. Set WEB_PORT only if 3100 is taken.
 # DATABASE_URL must use the password from POSTGRES_PASSWORD and host "db".
 
 docker compose --profile tools build
@@ -81,11 +82,23 @@ systemctl reload nginx
 certbot --nginx -d asp.example.com
 ```
 
-Backups are not automatic. Run from the VPS and copy the dump off-site:
+### Automatic database backups
+
+Install a daily cron job on the VPS (after the project and `.env` are in place):
 
 ```bash
-bash scripts/backup-db.sh
+bash scripts/install-backup-cron.sh
 ```
 
-The script keeps 7 days in `backups/`. Add it to cron and sync that folder with `rclone` or `restic`.
+It runs at 02:00 VPS local time, writes dumps to `backups/`, logs to
+`backups/backup.log`, and retains the latest 7 days. The installer is safe to
+run again; it replaces only this project's cron entry. Verify it with:
+
+```bash
+crontab -l
+bash scripts/backup-db.sh # optional immediate test
+```
+
+The backup remains on the VPS; configure off-site sync with `rclone` or `restic`
+for protection against VPS or disk failure.
 
